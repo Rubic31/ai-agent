@@ -1,5 +1,4 @@
 import json
-
 from collections.abc import Callable
 
 from functions.get_file_content import get_file_content, schema_get_file_content
