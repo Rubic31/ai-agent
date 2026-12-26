@@ -1,5 +1,6 @@
 import argparse
 import os
+import sys
 
 from dotenv import load_dotenv
 from openai import OpenAI
@@ -29,32 +30,38 @@ def main():
         {"role": "user", "content": args.user_prompt},
     ]
 
-    response = client.chat.completions.create(
-        model="openrouter/free",
-        messages=messages, # type: ignore
-        tools=available_functions, # type: ignore
-    )
-
-    if not response.usage:
-        raise RuntimeError("Failed API request")
-
     if args.verbose:
         print(f"User prompt: {args.user_prompt}")
-        print(f"Prompt tokens: {response.usage.prompt_tokens}")
-        print(f"Response tokens: {response.usage.completion_tokens}")
 
-    message = response.choices[0].message
+    for _ in range(20):
+        response = client.chat.completions.create(
+            model="openrouter/free",
+            messages=messages, # type: ignore
+            tools=available_functions, # type: ignore
+        )
 
-    if message.tool_calls:
-        for tool_call in message.tool_calls:
-            result_message = call_function(tool_call, verbose=args.verbose)
-            if not result_message.get("content"):
-                raise RuntimeError(f"Empty content from call_function for {tool_call.function.name}")
-            if args.verbose:
-                print(f"-> {result_message['content']}")
-    else:
-        print("Response:")
-        print(message.content)
+        if args.verbose and response.usage:
+            print(f"Prompt tokens: {response.usage.prompt_tokens}")
+            print(f"Response tokens: {response.usage.completion_tokens}")
+
+        message = response.choices[0].message
+        messages.append(message)
+
+        if message.tool_calls:
+            for tool_call in message.tool_calls:
+                result_message = call_function(tool_call, verbose=args.verbose)
+                if not result_message.get("content"):
+                    result_message["content"] = "(no output)"
+                if args.verbose:
+                    print(f"-> {result_message['content']}")
+                messages.append(result_message)
+        else:
+            print("Response:")
+            print(message.content or "")
+            return
+
+    print("Model hasn't produced a final response after 20 iterations.")
+    sys.exit(1)
 
 
 if __name__ == "__main__":
